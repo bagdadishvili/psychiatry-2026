@@ -1,33 +1,30 @@
-const CACHE_NAME = "psychiatry-2026-v6";
-const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
-
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).catch(() => {}));
-  self.skipWaiting();
-});
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
-});
-
-// Network-first for HTML/assets so updates land immediately; NEVER intercept GitHub API!
-self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((resp) => {
-        if (resp && resp.status === 200) {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, copy)).catch(() => {});
-        }
-        return resp;
-      })
-      .catch(() => caches.match(e.request).then((m) => m || caches.match("./index.html")))
-  );
+const PREFIX = "psychiatry-2026-";
+const CACHE = PREFIX+"v7";
+const ROOT = new URL("./", self.location.href).href;
+const ASSETS = ["./","./index.html","./manifest.json","./icon.svg"].map(p=>new URL(p,ROOT).href);
+self.addEventListener("install", e=>e.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ await cache.addAll(ASSETS.map(url=>new Request(url,{cache:"reload"})));
+ await self.skipWaiting();
+})()));
+self.addEventListener("activate", e=>e.waitUntil((async()=>{
+ for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);
+ await self.clients.claim();
+})()));
+self.addEventListener("fetch",e=>{
+ const url=new URL(e.request.url);
+ url.hash="";url.search="";
+ if(e.request.method!=="GET"||!ASSETS.includes(url.href))return;
+ e.respondWith((async()=>{
+  const cache=await caches.open(CACHE);
+  const target=url.href===ROOT?ASSETS[1]:url.href;
+  try{
+   const res=await fetch(e.request,{cache:"no-cache"});
+   if(res.ok){
+    try{await cache.put(target,res.clone())}catch{}
+    return res;
+   }
+   return (await cache.match(target))||res;
+  }catch{return (await cache.match(target))||Response.error()}
+ })());
 });
