@@ -1,0 +1,19 @@
+{
+  "name": "ფსიქიატრია 2026 — საგამოცდო აპი (1,687)",
+  "short_name": "ფსიქიატრია",
+  "description": "საქართველოს ფსიქიატრიის გამოცდის 1,687-კითხვიანი პლატფორმა (ბარათები, სიმულატორი, შპარგალკა, ავტო-სინქი).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#1b365d",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
