@@ -1292,7 +1292,7 @@ button:focus-visible,summary:focus-visible{outline:3px solid #e8a23c;outline-off
       <span class="profile-ico">🩺</span>
       <div>
         <div class="profile-name">მარიამი</div>
-        <div class="profile-desc">პირადი პროგრესი ამ მოწყობილობაზე · სინქრონიზაცია სურვილისამებრ</div>
+        <div class="profile-desc">მთავარი პროფილი · ავტომატური სინქრონიზაცია iPhone, iPad და Windows-ზე</div>
       </div>
     </button>
 
@@ -1333,14 +1333,14 @@ button:focus-visible,summary:focus-visible{outline:3px solid #e8a23c;outline-off
 
       <div id="cloudConnectedBox" class="hidden" style="display:flex; gap:6px; flex-wrap:wrap;">
         <button class="btn-primary btn-sm" style="flex:1;" onclick="manualCloudSyncNow()">🔄 სინქი ახლა</button>
-        <button class="btn-secondary btn-sm" style="flex:1;" onclick="copyInviteLink()">🔗 აპის ბმული</button>
+        <button class="btn-secondary btn-sm" style="flex:1;" onclick="copyInviteLink()">🔗 მარიამის ლინკის კოპირება</button>
       </div>
 
       <details id="cloudSetupAcc" class="guide-acc" style="margin-top:8px; margin-bottom:0;">
-        <summary style="font-size:12.5px; padding:8px 10px;">🔑 სინქრონიზაცია პირად მოწყობილობაზე</summary>
+        <summary style="font-size:12.5px; padding:8px 10px;">🔑 ღრუბლოვანი სინქის დაყენება / ლინკი</summary>
         <div class="guide-content" style="font-size:12.5px;">
           <p style="margin:0 0 8px; color:var(--muted);">
-            გასაღები ამ ბრაუზერში ინახება. სხვის მოწყობილობაზე გამოიყენე ფაილის ექსპორტი. თუ გაქვს პირადი დახურული Gist, შექმენი დროებითი <strong>მხოლოდ Gist</strong> გასაღები GitHub-ზე (რეპოზიტორიებზე წვდომის გარეშე):
+            1) შექმენი 7-დღიანი <strong>მხოლოდ Gist</strong> გასაღები GitHub-ზე (რეპოზიტორიებზე წვდომის გარეშე):
             <a href="https://github.com/settings/tokens/new?description=Psychiatry-Mariam-2026&scopes=gist" target="_blank" rel="noopener" style="color:var(--teal); font-weight:700;">გახსენი GitHub Token ↗</a>
           </p>
           <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">
@@ -1797,17 +1797,28 @@ function isCloudConfigured() {
   return Boolean(cloudConfig && /^[a-f0-9]{16,64}$/i.test(cloudConfig.gistId) && cloudConfig.token);
 }
 
-function parseCloudHashConfig(){
-  const cfg={gistId:"",token:"",foundAny:false};
-  try{
-    const url=new URL(location.href);
-    const p=new URLSearchParams(url.hash.slice(1));
-    const g=p.get("g");
-    if(g && /^[a-f0-9]{16,64}$/i.test(g))cfg.gistId=g;
-    if(p.has("g")||p.has("t")||url.searchParams.has("t")||url.searchParams.has("g"))
-       history.replaceState(null,"",url.pathname);
-  }catch{}
-  return cfg;
+function parseCloudHashConfig() {
+  const res = { gistId: "", token: "", foundAny: false };
+  try {
+    const loc = typeof window !== "undefined" && window.location ? window.location : null;
+    if (!loc) return res;
+    const rawHash = String(loc.hash || "").replace(/^#/, "");
+    const rawSearch = String(loc.search || "").replace(/^\?/, "");
+    const combined = rawHash || rawSearch;
+    if (!combined) return res;
+    const params = new URLSearchParams(combined);
+    const g = (params.get("g") || "").trim();
+    const t = (params.get("t") || "").trim();
+    if (g && /^[a-f0-9]{16,64}$/i.test(g)) { res.gistId = g; res.foundAny = true; }
+    if (t && t.length >= 20) { res.token = t; res.foundAny = true; }
+    if (rawSearch && !rawHash && res.foundAny && typeof history !== "undefined" && history.replaceState) {
+      const h = new URLSearchParams();
+      if (res.gistId) h.set("g", res.gistId);
+      if (res.token) h.set("t", res.token);
+      history.replaceState(null, "", loc.pathname + "#" + h.toString());
+    }
+  } catch (e) {}
+  return res;
 }
 
 function loadCloudConfig() {
@@ -1822,8 +1833,12 @@ function loadCloudConfig() {
     }
   } catch (e) {}
   const fromUrl = parseCloudHashConfig();
-  cloudConfig=stored;
-  if(fromUrl.gistId && !stored.token)byId('cloudGistIdInput').value=fromUrl.gistId;
+  const merged = {
+    gistId: fromUrl.gistId || stored.gistId,
+    token: fromUrl.token || stored.token,
+  };
+  cloudConfig = merged;
+  if (fromUrl.foundAny) persistCloudConfig(merged);
   return fromUrl;
 }
 
@@ -1979,8 +1994,9 @@ function mergeStates(localSt, remoteSt) {
 
   // Honor explicit profile reset (prevents zombie cards resurrecting!)
   const maxReset = Math.max(loc.resetAt || 0, rem.resetAt || 0);
-  if (rem.resetAt > 0 && rem.resetAt >= (loc.updatedAt || 0)) return rem;
-  if (loc.resetAt > 0 && loc.resetAt >= (rem.updatedAt || 0)) return loc;
+  const newestSrsTs = st => Object.values(st.srs || {}).reduce((m, r) => Math.max(m, Number(r && r.lastAt) || 0), 0);
+  if (rem.resetAt > (loc.resetAt || 0) && (rem.resetAt >= (loc.updatedAt || 0) || (isStateEmpty(rem) && newestSrsTs(loc) <= rem.resetAt + 60000))) return rem;
+  if (loc.resetAt > (rem.resetAt || 0) && (loc.resetAt >= (rem.updatedAt || 0) || (isStateEmpty(loc) && newestSrsTs(rem) <= loc.resetAt + 60000))) return loc;
 
   if (isStateEmpty(loc) && !isStateEmpty(rem)) return rem;
   if (isStateEmpty(rem) && !isStateEmpty(loc)) return loc;
@@ -2264,12 +2280,25 @@ async function manualCloudSyncNow() {
 }
 
 function buildInviteLink() {
-  return 'https://bagdadishvili.github.io/psychiatry-2026/';
+  const g = (document.getElementById("cloudGistIdInput")?.value || cloudConfig.gistId || "").trim();
+  const t = (document.getElementById("cloudTokenInput")?.value || cloudConfig.token || "").trim();
+  const base = (typeof window !== "undefined" && window.location && window.location.origin && window.location.origin !== "null")
+    ? `${window.location.origin}${window.location.pathname}`
+    : "https://bagdadishvili.github.io/psychiatry-2026/";
+  if (!g || !t) return "";
+  return `${base}#g=${encodeURIComponent(g)}&t=${encodeURIComponent(t)}`;
 }
-async function copyInviteLink(){
-  const link=buildInviteLink();
-  try{await navigator.clipboard.writeText(link);showSyncMsg("აპის ბმული დაკოპირდა. პროგრესი და გასაღები არ იგზავნება.");}
-  catch{showSyncMsg(link);}
+async function copyInviteLink() {
+  const link = buildInviteLink();
+  if (!link) { showSyncMsg("❌ ჯერ ჩართე სინქი (Gist ID და 7-დღიანი გასაღები).", false); return; }
+  try {
+    await navigator.clipboard.writeText(link);
+    showSyncMsg("✅ მარიამის 1-კლიკიანი სინქ-ლინკი დაკოპირდა! ჩაუგდე WhatsApp/Telegram-ში — გახსნის iPhone, iPad და Windows-ზე.");
+  } catch (e) {
+    const ta = document.getElementById("backupCodeInput");
+    if (ta) { ta.value = link; ta.select(); }
+    showSyncMsg("ℹ️ ლინკი ჩაისვა ქვედა დამატებით ველში — დააკოპირე.");
+  }
 }
 async function saveAndVerifyCloudConfig() {
   const g = (document.getElementById("cloudGistIdInput").value || "").trim();
@@ -2285,9 +2314,14 @@ async function saveAndVerifyCloudConfig() {
   const ok = await cloudPull({ force: true, silent: true });
   if (ok) {
     persistCloudConfig(cloudConfig);
+    try {
+      if (typeof window !== "undefined" && window.location && window.location.protocol !== "file:" && history.replaceState) {
+        history.replaceState(null, "", `${window.location.pathname}#g=${encodeURIComponent(g)}&t=${encodeURIComponent(t)}`);
+      }
+    } catch (e) {}
     const acc = document.getElementById("cloudSetupAcc");
     if (acc) acc.open = false;
-    showSyncMsg("სინქრონიზაცია ჩაირთო ამ მოწყობილობაზე. გასაღები არავის გაუზიარო.");
+    showSyncMsg("✅ სინქრონიზაცია ჩაირთო! ახლა დააჭირე „🔗 მარიამის ლინკის კოპირება“-ს და გაუგზავნე.");
   } else {
     cloudConfig=previous;
     cloudHydrated={mariam:false,demo:false};
@@ -2524,7 +2558,7 @@ function buildUnifiedExportPackage() {
   const p = PROFILES[currentProfile] || PROFILES.mariam;
   return {
     format: SYNC_FORMAT,
-    appVersion: "v7",
+    appVersion: "v7.1",
     profile: p.id,
     profileLabel: p.label,
     exportedAt: new Date().toISOString(),
@@ -3718,8 +3752,8 @@ function applyImportedState(rawObj, skipSnapshot = false) {
   if (timerHandle) clearInterval(timerHandle);
 
   state = normalizeState(rawObj);
-  cloudHydrated[currentProfile] = false;
-  cloudEtag="";
+  cloudHydrated[currentProfile] = true;
+  cloudEtag = "";
   fcSession = null;
   quiz = null;
   setStudyMode(false);
@@ -3801,8 +3835,9 @@ function resetAllProgress() {
   state = defaultState();
   state.settings = keepSettings;
   state.resetAt = Date.now();
-  cloudHydrated[currentProfile] = false;
-  cloudEtag="";
+  state.updatedAt = state.resetAt;
+  cloudHydrated[currentProfile] = true;
+  cloudEtag = "";
   fcSession = null;
   quiz = null;
   setStudyMode(false);
@@ -3888,7 +3923,12 @@ function bootstrap() {
   renderCloudUiStatus();
   startCloudLifecycleListeners();
 
-  if (!profileConfirmed) {
+  if (fromUrl.gistId && !fromUrl.token) {
+    profileConfirmed = true;
+    openSyncModal();
+    const acc = document.getElementById("cloudSetupAcc");
+    if (acc) acc.open = true;
+  } else if (!profileConfirmed) {
     openProfilePicker(false);
   } else if (isCloudConfigured()) {
     cloudPull({ force: true, silent: true });

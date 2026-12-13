@@ -1,5 +1,5 @@
 const PREFIX = "psychiatry-2026-";
-const CACHE = PREFIX+"v7";
+const CACHE = PREFIX+"v7.1";
 const ROOT = new URL("./", self.location.href).href;
 const ASSETS = ["./","./index.html","./manifest.json","./icon.svg"].map(p=>new URL(p,ROOT).href);
 self.addEventListener("install", e=>e.waitUntil((async()=>{
